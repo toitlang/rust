@@ -5,7 +5,7 @@
 //! Section 8.1.4 & 8.1.5 of the Xtensa ISA reference manual, as well as snippets from
 //! Section 2.3 from the Xtensa programmers guide.
 
-use rustc_abi::{BackendRepr, HasDataLayout, Size, TyAbiInterface};
+use rustc_abi::{BackendRepr, HasDataLayout, Primitive, Size, TyAbiInterface};
 
 use crate::callconv::{ArgAbi, FnAbi, Reg, Uniform};
 use crate::spec::HasTargetSpec;
@@ -80,7 +80,16 @@ fn classify_arg_ty<'a, Ty, C>(
     }
     *arg_gprs_left -= needed_arg_gprs;
 
-    if must_use_stack {
+    if must_use_stack && is_narrow_integer(arg) {
+        // An integer narrower than a word still occupies a whole stack word,
+        // extended as in a register (Xtensa ISA RM 8.1.4: "the upper bits set
+        // to zero for unsigned values or sign-extended for signed values").
+        // Passed `byval`, only its own bytes would be stored (s8i/s16i), and a
+        // GCC-compiled callee reading the word with l32i would see garbage in
+        // the rest (esp-rs/rust#278). As a direct, extended argument, LLVM
+        // stores the whole extended word.
+        arg.extend_integer_width_to(32);
+    } else if must_use_stack {
         arg.pass_by_stack_offset(None);
     } else if is_xtensa_aggregate(arg) {
         // Aggregates which are <= max_size will be passed in
@@ -130,5 +139,15 @@ fn is_xtensa_aggregate<'a, Ty>(arg: &ArgAbi<'a, Ty>) -> bool {
     match arg.layout.backend_repr {
         BackendRepr::SimdVector { .. } => true,
         _ => arg.layout.is_aggregate(),
+    }
+}
+
+fn is_narrow_integer<'a, Ty>(arg: &ArgAbi<'a, Ty>) -> bool {
+    match arg.layout.backend_repr {
+        BackendRepr::Scalar(scalar) => match scalar.primitive() {
+            Primitive::Int(i, _) => i.size().bits() < 32,
+            _ => false,
+        },
+        _ => false,
     }
 }
