@@ -24,8 +24,8 @@
 	shallow = true
 [submodule "src/llvm-project"]
 	path = src/llvm-project
-	url = https://github.com/MabezDev/llvm-project
-	branch = esp-22.1.4_20260825-xtensa-r32
+	url = https://github.com/toitlang/llvm-project
+	branch = toit/esp-1.99.0.0
 	shallow = true
 [submodule "src/doc/embedded-book"]
 	path = src/doc/embedded-book
